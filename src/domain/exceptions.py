@@ -33,3 +33,7 @@ class InvalidAssetError(DomainError):
 
 class InvalidAccountError(DomainError):
     """Error when is introducing invalid format of data to Account object"""
+
+
+class InvalidInvestmentEventError(DomainError):
+    """Error when is introducing invalid format of data to a Investment operation"""
