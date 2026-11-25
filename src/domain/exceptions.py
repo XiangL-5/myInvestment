@@ -37,3 +37,7 @@ class InvalidAccountError(DomainError):
 
 class InvalidInvestmentEventError(DomainError):
     """Error when is introducing invalid format of data to a Investment operation"""
+
+
+class InvalidAcquisitionLotError(DomainError):
+    """Error when is generating AcquisitionLot"""
