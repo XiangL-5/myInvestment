@@ -1,8 +1,9 @@
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
+from domain._datetime_rule import is_utc_datetime
 from domain.exceptions import InvalidInvestmentEventError
 from domain.models.event_type import EventType
 from domain.models.money import Money
@@ -30,6 +31,7 @@ class InvestmentEvent:
     account_id: UUID
     event_type: EventType
     event_date: date
+    recorded_at: datetime
     fee: Money
 
     def __post_init__(self) -> None:
@@ -41,7 +43,8 @@ class InvestmentEvent:
 
         if type(self.event_date) is not date:
             raise InvalidInvestmentEventError("Event date must be a date without a time.")
-
+        if not is_utc_datetime(self.recorded_at):
+            raise InvalidInvestmentEventError("recorded_at must be a UTC datetime.")
         if not isinstance(self.fee, Money):
             raise InvalidInvestmentEventError("Fee must be a Money instance.")
         if self.fee.amount < _ZERO:

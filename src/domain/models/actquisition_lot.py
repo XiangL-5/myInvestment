@@ -1,9 +1,10 @@
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Self
 from uuid import UUID
 
+from domain._datetime_rule import is_utc_datetime
 from domain.exceptions import InvalidAcquisitionLotError
 from domain.models.investment_event import BuyEvent
 from domain.models.money import Money
@@ -17,6 +18,7 @@ class AcquisitionLot:
     asset_id: UUID
     account_id: UUID
     acquisition_date: date
+    recorded_at: datetime
     original_quantity: Quantity
     remaining_quantity: Quantity
     unit_price: Money
@@ -35,6 +37,8 @@ class AcquisitionLot:
                 raise InvalidAcquisitionLotError(f"{field_name} must be a UUID version 4")
         if type(self.acquisition_date) is not date:
             raise InvalidAcquisitionLotError("Acquisition date must be a date without time")
+        if not is_utc_datetime(self.recorded_at):
+            raise InvalidAcquisitionLotError("recorded_at must be a UTC datetime.")
         if not isinstance(self.original_quantity, Quantity):
             raise InvalidAcquisitionLotError("Original quantity must be a Quantity instance")
         if self.original_quantity <= Quantity(Decimal("0")):
@@ -94,6 +98,7 @@ class AcquisitionLot:
             asset_id=buy.asset_id,
             account_id=buy.account_id,
             acquisition_date=buy.event_date,
+            recorded_at=buy.recorded_at,
             original_quantity=buy.quantity,
             remaining_quantity=buy.quantity,
             unit_price=buy.unit_price,
