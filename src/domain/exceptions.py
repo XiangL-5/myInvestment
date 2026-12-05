@@ -41,3 +41,6 @@ class InvalidInvestmentEventError(DomainError):
 
 class InvalidAcquisitionLotError(DomainError):
     """Error when is generating AcquisitionLot"""
+    
+class InvalidLotAllocationError(DomainError):
+    """Raised when a lot allocation violates a domain rule."""
