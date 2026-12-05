@@ -47,6 +47,14 @@ class Money:
             "Money can only be multiplied by a numeric scalar (Decimal or int)."
         )
 
+    def __truediv__(self, other: object) -> Money:
+        if isinstance(other, (Decimal, int)):
+            factor = Decimal(other) if isinstance(other, int) else other
+            return Money(self.amount / factor, self.currency)
+        raise exception.InvalidFinancialOperationError(
+            "Money can only be divide by a numeric scalar (Decimal or int)."
+        )
+
     def __neg__(self) -> Money:
         return Money(-self.amount, self.currency)
 

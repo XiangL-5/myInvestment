@@ -22,6 +22,7 @@ class AcquisitionLot:
     unit_price: Money
     purchase_fee: Money
     acquisition_cost: Money
+    unit_acquisition_cost: Money
 
     def __post_init__(self) -> None:
         for field_name, value in (
@@ -36,8 +37,8 @@ class AcquisitionLot:
             raise InvalidAcquisitionLotError("Acquisition date must be a date without time")
         if not isinstance(self.original_quantity, Quantity):
             raise InvalidAcquisitionLotError("Original quantity must be a Quantity instance")
-        if self.original_quantity < Quantity(Decimal("0")):
-            raise InvalidAcquisitionLotError("Original quantity must not be negative")
+        if self.original_quantity <= Quantity(Decimal("0")):
+            raise InvalidAcquisitionLotError("Original quantity must not be negative or zero")
         if not isinstance(self.remaining_quantity, Quantity):
             raise InvalidAcquisitionLotError("Remaining quantity must be a Quantity instance")
         if self.remaining_quantity < Quantity(Decimal("0")):
@@ -51,6 +52,7 @@ class AcquisitionLot:
             ("unit_price", self.unit_price),
             ("purchase_fee", self.purchase_fee),
             ("acquisition_cost", self.acquisition_cost),
+            ("unit_acquisition_cost", self.unit_acquisition_cost),
         ):
             if not isinstance(value, Money):
                 raise InvalidAcquisitionLotError(f"{field_name} must be a Money instance")
@@ -74,6 +76,11 @@ class AcquisitionLot:
                 "Acquisition cost must match the original purchase cost."
             )
 
+        expected_unit_cost = expected_cost / self.original_quantity.units
+
+        if self.unit_acquisition_cost != expected_unit_cost:
+            raise InvalidAcquisitionLotError("Acquisition unit cost is incorrect.")
+
     """This class method used for creating an object in moment of a new buy Event"""
 
     @classmethod
@@ -92,4 +99,5 @@ class AcquisitionLot:
             unit_price=buy.unit_price,
             purchase_fee=buy.fee,
             acquisition_cost=buy.total_cost(),
+            unit_acquisition_cost=buy.total_cost() / buy.quantity.units,
         )
