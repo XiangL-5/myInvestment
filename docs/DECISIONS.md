@@ -81,3 +81,38 @@ resultado en todos los dispositivos.
 * Limitación: con relojes desajustados, el orden de dos compras del mismo día registradas en
   dispositivos distintos puede no ser el real, pero es el mismo en todos.
 * Las operaciones multidivisa quedan fuera del MVP hasta que exista conversión con `EXCHANGE_RATE`.
+
+## ADR-005: Reproducción del historial y posiciones por cuenta y activo
+
+### Estado
+Aceptado (7 de diciembre de 2026)
+
+### Contexto
+La especificación (apartados 10.2, 10.4 y 12.1) exige que posiciones, lotes y asignaciones
+puedan reconstruirse procesando el historial de operaciones. Al reproducir aparecen cuatro
+cuestiones abiertas: el orden de una compra y una venta del mismo día, el tratamiento de
+compras registradas con fecha anterior a ventas ya asignadas, las posiciones sin unidades y
+el contenido de `Position`.
+
+### Decisión
+1. **Orden de reproducción.** Los eventos se procesan por `(event_date, recorded_at, id)`,
+   la misma clave que el orden FIFO de lotes (ADR-004). Dentro de un mismo día manda el orden
+   de registro, sin prioridad de las compras sobre las ventas.
+2. **La reproducción es la fuente de verdad.** Si una compra con fecha anterior se registra
+   después de una venta, la reproducción la trata como el lote más antiguo y le asigna esa
+   venta. Las asignaciones guardadas son una proyección.
+3. **Posiciones cerradas.** Una posición sin unidades se conserva con 0 unidades y coste 0.
+4. **Contenido de `Position`.** Cuenta, activo, unidades pendientes y coste pendiente. El CMP
+   (paso 2.5) y la valoración (paso 2.7) se calculan aparte.
+
+### Consecuencias
+* La reproducción coincide con el registro en vivo: una venta registrada antes que la compra
+  del mismo día se rechaza en ambos casos.
+* La reproducción genera identificadores nuevos para lotes y asignaciones. Es determinista en
+  unidades y costes, no en identidades. `Position` no depende de identificadores de lote.
+* Los eventos que no cambian unidades (dividendos, depósitos, retiradas) no afectan a las
+  posiciones.
+* En la Etapa 3, registrar una operación retroactiva obligará a recalcular las ventas
+  posteriores de esa cuenta y activo, dentro de una transacción y con trazabilidad.
+* Una venta sin unidades suficientes en el momento de reproducirla invalida el historial y
+  lanza `InsufficientUnitsError`.

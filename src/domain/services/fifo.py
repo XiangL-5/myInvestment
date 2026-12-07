@@ -114,3 +114,16 @@ def _check_available_units(sale: SellEvent, lots: list[AcquisitionLot]) -> None:
         available = available + lot.remaining_quantity
     if available < sale.quantity:
         raise InsufficientUnitsError("The account does not hold enough units for this sale.")
+
+
+def apply_result(lots: list[AcquisitionLot], result: FifoAllocationResult) -> list[AcquisitionLot]:
+    new_lots: list[AcquisitionLot] = []
+
+    for lot in lots:
+        current = lot
+        for updated in result.updated_lots:
+            if updated.id == lot.id:
+                current = updated
+        new_lots.append(current)
+
+    return new_lots

@@ -10,7 +10,7 @@ from domain.models.actquisition_lot import AcquisitionLot
 from domain.models.investment_event import BuyEvent, SellEvent
 from domain.models.money import Money
 from domain.models.quantity import Quantity
-from domain.services.fifo import allocate_sale
+from domain.services.fifo import allocate_sale, apply_result
 
 
 def eur(amount: str) -> Money:
@@ -108,3 +108,16 @@ def test_rejects_lots_in_another_currency(buy: BuyEvent, sale: SellEvent) -> Non
 
     with pytest.raises(CurrencyMismatchError):
         allocate_sale(sale, [usd_lot])
+
+
+def test_apply_result_replaces_only_touched_lots(buy: BuyEvent, sale: SellEvent) -> None:
+    first = lot_from(buy, quantity="2", price="10", fee="2", day=1)
+    second = lot_from(buy, quantity="3", price="12", fee="0", day=5)
+    lots = [first, second]
+
+    new_lots = apply_result(lots, allocate_sale(sale, lots))
+
+    assert new_lots[0].id == first.id
+    assert new_lots[0].remaining_quantity == units("1")
+    assert new_lots[1] == second
+    assert lots[0] == first

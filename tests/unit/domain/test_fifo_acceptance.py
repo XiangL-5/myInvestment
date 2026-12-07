@@ -11,7 +11,7 @@ from domain.models.investment_event import BuyEvent, SellEvent
 from domain.models.lot_allocation import LotAllocation
 from domain.models.money import Money
 from domain.models.quantity import Quantity
-from domain.services.fifo import FifoAllocationResult, allocate_sale
+from domain.services.fifo import FifoAllocationResult, allocate_sale, apply_result
 
 
 def eur(amount: str) -> Money:
@@ -45,18 +45,6 @@ def allocated_cost(result: FifoAllocationResult) -> Money:
     for allocation in result.allocations:
         total = total + allocation.allocated_acquisition_cost
     return total
-
-
-def apply_result(lots: list[AcquisitionLot], result: FifoAllocationResult) -> list[AcquisitionLot]:
-    """Replace each lot touched by the sale with its updated copy."""
-    new_lots: list[AcquisitionLot] = []
-    for lot in lots:
-        current = lot
-        for updated in result.updated_lots:
-            if updated.id == lot.id:
-                current = updated
-        new_lots.append(current)
-    return new_lots
 
 
 def find_lot(lots: list[AcquisitionLot], lot_id: UUID) -> AcquisitionLot:

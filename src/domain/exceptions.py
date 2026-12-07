@@ -49,3 +49,7 @@ class InvalidLotAllocationError(DomainError):
 
 class InsufficientUnitsError(DomainError):
     """Raised when a consumption needs more units than are available."""
+
+
+class InvalidPositionError(DomainError):
+    """Raised when a position violates a domain rule."""
