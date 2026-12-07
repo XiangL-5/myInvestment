@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from domain.models.actquisition_lot import AcquisitionLot
 from domain.models.investment_event import BuyEvent, SellEvent
+from domain.models.money import Money
 from domain.models.quantity import Quantity
 from domain.services.fifo import select_eligible_lots
 
@@ -48,8 +49,11 @@ def test_accepts_lot_bought_on_the_sale_date(buy: BuyEvent, sale: SellEvent) -> 
 
 def test_ignores_depleted_lot(buy: BuyEvent, sale: SellEvent) -> None:
     lot = AcquisitionLot.from_buy(buy, lot_id=uuid4())
-    depleted = replace(lot, remaining_quantity=Quantity(Decimal("0")))
-
+    depleted = replace(
+        lot,
+        remaining_quantity=Quantity(Decimal("0")),
+        remaining_cost=Money(Decimal("0"), "EUR"),
+    )
     assert select_eligible_lots(sale, [depleted]) == []
 
 

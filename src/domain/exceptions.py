@@ -41,6 +41,11 @@ class InvalidInvestmentEventError(DomainError):
 
 class InvalidAcquisitionLotError(DomainError):
     """Error when is generating AcquisitionLot"""
-    
+
+
 class InvalidLotAllocationError(DomainError):
     """Raised when a lot allocation violates a domain rule."""
+
+
+class InsufficientUnitsError(DomainError):
+    """Raised when a consumption needs more units than are available."""
