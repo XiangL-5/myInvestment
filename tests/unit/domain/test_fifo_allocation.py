@@ -45,7 +45,6 @@ def test_sale_inside_one_lot(buy: BuyEvent, sale: SellEvent) -> None:
     assert allocation.acquisition_lot_id == lot.id
     assert allocation.quantity == units("1")
     assert allocation.allocated_acquisition_cost == eur("11")
-    assert result.total_allocated_cost == eur("11")
     assert result.updated_lots[0].remaining_quantity == units("1")
     assert result.updated_lots[0].remaining_cost == eur("11")
 
@@ -65,7 +64,6 @@ def test_sale_spread_over_two_lots(buy: BuyEvent, sale: SellEvent) -> None:
     assert from_second.acquisition_lot_id == second.id
     assert from_second.quantity == units("2")
     assert from_second.allocated_acquisition_cost == eur("24")
-    assert result.total_allocated_cost == eur("46")
     assert result.updated_lots[0].remaining_quantity == units("0")
     assert result.updated_lots[1].remaining_quantity == units("1")
     assert result.updated_lots[1].remaining_cost == eur("12")

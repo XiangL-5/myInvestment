@@ -19,7 +19,6 @@ class FifoAllocationResult:
 
     allocations: tuple[LotAllocation, ...]
     updated_lots: tuple[AcquisitionLot, ...]
-    total_allocated_cost: Money
 
 
 def allocate_sale(sale: SellEvent, lots: list[AcquisitionLot]) -> FifoAllocationResult:
@@ -30,7 +29,6 @@ def allocate_sale(sale: SellEvent, lots: list[AcquisitionLot]) -> FifoAllocation
 
     allocations: list[LotAllocation] = []
     updated_lots: list[AcquisitionLot] = []
-    total_cost = Money(Decimal("0"), sale.unit_price.currency)
     pending = sale.quantity
 
     for lot in eligible:
@@ -49,13 +47,11 @@ def allocate_sale(sale: SellEvent, lots: list[AcquisitionLot]) -> FifoAllocation
             )
         )
         updated_lots.append(lot_after_consumption(lot, units))
-        total_cost = total_cost + cost
         pending = pending - units
 
     return FifoAllocationResult(
         allocations=tuple(allocations),
         updated_lots=tuple(updated_lots),
-        total_allocated_cost=total_cost,
     )
 
 

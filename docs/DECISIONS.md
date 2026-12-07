@@ -26,7 +26,8 @@ ADR-003 (Nuevo): Modelado polimórfico de Asset con clase base (id, name, asset_
 
 ### Estado
 Aceptado (5 de diciembre de 2026). Revisado el 6 de diciembre de 2026: la decisión 2 pasa de
-recibir las asignaciones previas a guardar `remaining_cost` en el lote.
+recibir las asignaciones previas a guardar `remaining_cost` en el lote. Revisado el 7 de
+diciembre de 2026: la decisión 4 retira el coste total asignado del resultado.
 
 ### Contexto
 La Etapa 2 implementa el servicio FIFO en Python puro (especificación v1.3, apartado 8.4).
@@ -54,8 +55,10 @@ resultado en todos los dispositivos.
 3. **Divisas.** La venta y todos sus lotes elegibles deben compartir divisa. Si no, se lanza
    `CurrencyMismatchError` y la venta se rechaza.
 4. **Resultado.** El servicio devuelve un value object inmutable `FifoAllocationResult` con
-   las asignaciones, los lotes actualizados y el coste total asignado. Si la venta no puede
-   cubrirse, lanza una excepción y no devuelve resultados parciales.
+   las asignaciones y los lotes actualizados. No guarda el coste total asignado: es la suma
+   de `allocated_acquisition_cost` de sus asignaciones y se calcula cuando se necesita, de
+   modo que las asignaciones son la única fuente de verdad. Si la venta no puede cubrirse,
+   lanza una excepción y no devuelve resultados parciales.
 
 ### Consecuencias
 * `InvestmentEvent` y `AcquisitionLot` incorporan `recorded_at`. `AcquisitionLot` incorpora
@@ -68,6 +71,8 @@ resultado en todos los dispositivos.
 * El coste asignado a un lote agotado coincide exactamente con su coste original.
 * La firma del servicio es más simple: recibe la venta y los lotes, sin el historial de
   asignaciones.
+* El resultado realizado (paso 2.6) suma los costes de las asignaciones de la venta. No
+  existe un total guardado que pueda contradecirlas.
 * `remaining_cost` es un dato derivado. En la Etapa 3 la persistencia debe guardarlo en la
   misma transacción que la venta y sus asignaciones, o reconstruirlo desde ellas.
 * Limitación: si dos compras del mismo día se registran en orden inverso al real, FIFO sigue
