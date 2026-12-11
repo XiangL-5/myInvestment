@@ -34,7 +34,7 @@ def replay_history(events: list[InvestmentEvent]) -> HistoryReplay:
     return HistoryReplay(lots=tuple(lots), allocations=tuple(allocations))
 
 
-def build_position(lots: list[AcquisitionLot]) -> list[Position]:
+def build_positions(lots: list[AcquisitionLot]) -> list[Position]:
     """Add up the lots of each (account id, asset id) pair, closed positions included."""
     positions: dict[tuple[UUID, UUID], Position] = {}
     for lot in lots:

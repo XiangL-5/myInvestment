@@ -85,7 +85,9 @@ resultado en todos los dispositivos.
 ## ADR-005: Reproducción del historial y posiciones por cuenta y activo
 
 ### Estado
-Aceptado (7 de diciembre de 2026)
+Aceptado (7 de diciembre de 2026). Revisado el 11 de diciembre de 2026: la decisión 4 añade
+la base del coste medio a `Position` y las posiciones se construyen durante la reproducción
+(ADR-006).
 
 ### Contexto
 La especificación (apartados 10.2, 10.4 y 12.1) exige que posiciones, lotes y asignaciones
@@ -101,9 +103,13 @@ el contenido de `Position`.
 2. **La reproducción es la fuente de verdad.** Si una compra con fecha anterior se registra
    después de una venta, la reproducción la trata como el lote más antiguo y le asigna esa
    venta. Las asignaciones guardadas son una proyección.
-3. **Posiciones cerradas.** Una posición sin unidades se conserva con 0 unidades y coste 0.
-4. **Contenido de `Position`.** Cuenta, activo, unidades pendientes y coste pendiente. El CMP
-   (paso 2.5) y la valoración (paso 2.7) se calculan aparte.
+3. **Posiciones cerradas.** Una posición sin unidades se conserva con 0 unidades y ambos
+   costes a 0.
+4. **Contenido de `Position`.** Cuenta, activo, unidades pendientes, coste pendiente FIFO
+   (`remaining_cost`) y base del coste medio (`average_cost_basis`, ADR-006). La base depende
+   del historial de ventas y no puede deducirse de los lotes, por lo que `replay_history`
+   construye las posiciones y las devuelve en `HistoryReplay.positions`. La valoración
+   (paso 2.7) se calcula aparte.
 
 ### Consecuencias
 * La reproducción coincide con el registro en vivo: una venta registrada antes que la compra
@@ -116,3 +122,46 @@ el contenido de `Position`.
   posteriores de esa cuenta y activo, dentro de una transacción y con trazabilidad.
 * Una venta sin unidades suficientes en el momento de reproducirla invalida el historial y
   lanza `InsufficientUnitsError`.
+
+## ADR-006: Coste medio ponderado móvil de la posición
+
+### Estado
+Aceptado (11 de diciembre de 2026). Sustituye al CMP calculado como coste pendiente FIFO
+entre unidades pendientes.
+
+### Contexto
+La especificación prevé mostrar al usuario el coste medio de cada posición. La primera
+propuesta lo derivaba del FIFO (`remaining_cost / unidades`), es decir, la media de los lotes
+que sobreviven a las ventas. El usuario espera la media de todo lo que tiene, sin que influya
+qué compra salió primero, como la muestran los brókeres. Esa media no puede deducirse de los
+lotes: tras comprar 10 a 10 €, comprar 10 a 20 € y vender 12, el FIFO deja 160 € para 8
+unidades (20 €), mientras que el coste medio deja 120 € (15 €).
+
+### Decisión
+1. **Método.** Coste medio ponderado móvil por `(account_id, asset_id)`. Cada compra suma su
+   coste total (`total_cost()`, comisión incluida) a la base. Cada venta retira las unidades
+   vendidas al coste medio vigente: `base - (base / unidades) * vendidas`. La comisión de la
+   venta no afecta a la base.
+2. **Uso informativo.** El FIFO (ADR-004) sigue determinando el coste fiscal de cada venta y
+   el resultado realizado. El coste medio no interviene en asignaciones ni en impuestos.
+3. **Modelo.** `Position` guarda la base en `average_cost_basis` (misma divisa que
+   `remaining_cost`, nunca negativa, 0 si y solo si la posición está cerrada) y expone la
+   propiedad `average_cost`, que divide la base entre las unidades sin guardarla.
+4. **Cálculo.** La función `basis_after_sale` del módulo `domain.services.average_cost`
+   calcula la base tras una venta. `replay_history` lleva una base por cuenta y activo
+   durante la reproducción (ADR-005).
+5. **Residuo decimal.** La venta que agota la posición deja la base exactamente a 0, sin
+   multiplicar, igual que el consumo que agota un lote (ADR-004).
+6. **Posición cerrada y reapertura.** Una posición cerrada devuelve `None`. Una compra
+   posterior empieza una media nueva.
+7. **Redondeo.** El dominio conserva la precisión completa de `Decimal`. El redondeo a
+   céntimos corresponde a la capa de presentación.
+
+### Consecuencias
+* `Position` tiene dos cifras de coste con significados distintos: `remaining_cost` para el
+  resultado fiscal no realizado y `average_cost_basis` para la vista de cartera.
+* `build_positions` deja de ser pública. Las posiciones solo se obtienen reproduciendo el
+  historial completo de la cuenta y el activo.
+* Una compra con fecha anterior registrada más tarde cambia el coste medio de las ventas
+  posteriores, coherente con que la reproducción es la fuente de verdad (ADR-005).
+* La especificación (v1.4) debe sustituir el CMP por el coste medio ponderado móvil.
