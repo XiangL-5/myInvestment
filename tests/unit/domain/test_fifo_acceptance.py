@@ -11,7 +11,8 @@ from domain.models.investment_event import BuyEvent, SellEvent
 from domain.models.lot_allocation import LotAllocation
 from domain.models.money import Money
 from domain.models.quantity import Quantity
-from domain.services.fifo import FifoAllocationResult, allocate_sale, apply_result
+from domain.services.fifo import allocate_sale, apply_result
+from domain.services.realized_result import calculate_realized_result, total_allocated_cost
 
 
 def eur(amount: str) -> Money:
@@ -39,14 +40,6 @@ def sell(sale: SellEvent, *, quantity: str, price: str, fee: str) -> SellEvent:
     return replace(sale, id=uuid4(), quantity=units(quantity), unit_price=eur(price), fee=eur(fee))
 
 
-def allocated_cost(result: FifoAllocationResult) -> Money:
-    """Total acquisition cost that the sale took from its lots."""
-    total = eur("0")
-    for allocation in result.allocations:
-        total = total + allocation.allocated_acquisition_cost
-    return total
-
-
 def find_lot(lots: list[AcquisitionLot], lot_id: UUID) -> AcquisitionLot:
     for lot in lots:
         if lot.id == lot_id:
@@ -62,7 +55,7 @@ def test_spec_7_3_sale_of_twelve_units(buy: BuyEvent, sale: SellEvent) -> None:
     result = allocate_sale(sell(sale, quantity="12", price="25", fee="0"), lots)
     lots = apply_result(lots, result)
 
-    assert allocated_cost(result) == eur("140")
+    assert total_allocated_cost(result.allocations) == eur("140")
     remaining = find_lot(lots, second.id)
     assert find_lot(lots, first.id).remaining_quantity == units("0")
     assert remaining.remaining_quantity == units("8")
@@ -78,7 +71,7 @@ def test_spec_8_2_realized_result_without_fees(buy: BuyEvent, sale: SellEvent) -
 
     result = allocate_sale(sale_of_twelve, [first, second])
 
-    assert sale_of_twelve.net_proceeds() - allocated_cost(result) == eur("160")
+    assert calculate_realized_result(sale_of_twelve, result.allocations).gain == eur("160")
 
 
 def test_spec_8_5_two_brokers_full_story(buy: BuyEvent, sale: SellEvent) -> None:
@@ -91,9 +84,9 @@ def test_spec_8_5_two_brokers_full_story(buy: BuyEvent, sale: SellEvent) -> None
     result = allocate_sale(first_sale, lots)
     lots = apply_result(lots, result)
 
-    assert allocated_cost(result) == eur("46")
+    assert total_allocated_cost(result.allocations) == eur("46")
     assert first_sale.net_proceeds() == eur("59")
-    assert first_sale.net_proceeds() - allocated_cost(result) == eur("13")
+    assert calculate_realized_result(first_sale, result.allocations).gain == eur("13")
     assert find_lot(lots, a_second.id).remaining_quantity == units("1")
     assert find_lot(lots, a_second.id).remaining_cost == eur("12")
     assert find_lot(lots, b_older.id) == b_older
@@ -116,7 +109,7 @@ def test_chained_sales_exhaust_lot_without_losing_cost(buy: BuyEvent, sale: Sell
     for _ in range(3):
         result = allocate_sale(sell(sale, quantity="1", price="5", fee="0"), lots)
         lots = apply_result(lots, result)
-        total_cost = total_cost + allocated_cost(result)
+        total_cost = total_cost + total_allocated_cost(result.allocations)
 
     assert total_cost == eur("10")
     assert lots[0].remaining_quantity == units("0")

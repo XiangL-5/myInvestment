@@ -1,4 +1,4 @@
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -9,8 +9,10 @@ from domain.models.lot_allocation import LotAllocation
 from domain.models.money import Money
 from domain.models.position import Position
 from domain.models.quantity import Quantity
+from domain.models.realized_result import RealizedResult
 from domain.services.average_cost import basis_after_sale
 from domain.services.fifo import allocate_sale, apply_result
+from domain.services.realized_result import calculate_realized_result
 
 PositionKey = tuple[UUID, UUID]
 
@@ -22,6 +24,7 @@ class HistoryReplay:
     lots: tuple[AcquisitionLot, ...]
     allocations: tuple[LotAllocation, ...]
     positions: tuple[Position, ...]
+    realized_results: tuple[RealizedResult, ...]
 
 
 def replay_history(events: list[InvestmentEvent]) -> HistoryReplay:
@@ -30,27 +33,27 @@ def replay_history(events: list[InvestmentEvent]) -> HistoryReplay:
     lots: list[AcquisitionLot] = []
     allocations: list[LotAllocation] = []
     average_bases: dict[PositionKey, Money] = {}
-
+    realized_results: list[RealizedResult] = []
     for event in sorted(events, key=_history_order):
-        key = (event.account_id, event.asset_id)
         if isinstance(event, BuyEvent):
+            key = (event.account_id, event.asset_id)
             lots.append(AcquisitionLot.from_buy(event, lot_id=uuid4()))
             zero = Money(Decimal("0"), event.unit_price.currency)
             average_bases[key] = average_bases.get(key, zero) + event.total_cost()
 
         elif isinstance(event, SellEvent):
+            key = (event.account_id, event.asset_id)
             result = allocate_sale(event, lots)
             units_held = _units_held(lots, key)
             lots = apply_result(lots, result)
             allocations.extend(result.allocations)
-            average_bases[key] = basis_after_sale(
-                average_bases.get(key), units_held, event.quantity
-            )
-
+            average_bases[key] = basis_after_sale(average_bases[key], units_held, event.quantity)
+            realized_results.append(calculate_realized_result(event, result.allocations))
     return HistoryReplay(
         lots=tuple(lots),
         allocations=tuple(allocations),
         positions=tuple(_build_positions(lots=lots, average_bases=average_bases)),
+        realized_results=tuple(realized_results),
     )
 
 
@@ -76,10 +79,10 @@ def _build_positions(
             quantities[key] = lot.remaining_quantity
             costs[key] = lot.remaining_cost
         else:
-            quantities[key] = quantities.get(key) + lot.remaining_quantity
-            costs[key] = costs.get(key) + lot.remaining_cost
+            quantities[key] = quantities[key] + lot.remaining_quantity
+            costs[key] = costs[key] + lot.remaining_cost
 
-    positions = []
+    positions: list[Position] = []
 
     for key in quantities:
         account_id, asset_id = key
@@ -94,28 +97,6 @@ def _build_positions(
         )
 
     return positions
-
-
-def build_positions(lots: list[AcquisitionLot]) -> list[Position]:
-    """Add up the lots of each (account id, asset id) pair, closed positions included."""
-    positions: dict[tuple[UUID, UUID], Position] = {}
-    for lot in lots:
-        key = (lot.account_id, lot.asset_id)
-        if key not in positions:
-            positions[key] = Position(
-                account_id=lot.account_id,
-                asset_id=lot.asset_id,
-                quantity=lot.remaining_quantity,
-                remaining_cost=lot.remaining_cost,
-            )
-        else:
-            current = positions[key]
-            positions[key] = replace(
-                current,
-                quantity=current.quantity + lot.remaining_quantity,
-                remaining_cost=current.remaining_cost + lot.remaining_cost,
-            )
-    return list(positions.values())
 
 
 def _history_order(event: InvestmentEvent) -> tuple[date, datetime, UUID]:

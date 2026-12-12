@@ -8,6 +8,7 @@ import pytest
 from domain.exceptions import InsufficientUnitsError
 from domain.models.investment_event import (
     BuyEvent,
+    DepositEvent,
     DividendEvent,
     InvestmentEvent,
     SellEvent,
@@ -192,9 +193,18 @@ def test_events_that_do_not_change_units_are_ignored(buy: BuyEvent) -> None:
         fee=eur("0"),
         gross_amount=eur("5"),
     )
+    deposit = DepositEvent(
+        id=uuid4(),
+        account_id=buy.account_id,
+        event_date=date(2027, 1, 20),
+        recorded_at=datetime(2027, 1, 20, 9, 0, tzinfo=UTC),
+        fee=eur("0"),
+        amount=eur("100"),
+    )
     events: list[InvestmentEvent] = [
         bought(buy, quantity="2", price="10", on=date(2027, 1, 1)),
         dividend,
+        deposit,
     ]
 
     replay = replay_history(events)
@@ -246,3 +256,45 @@ def test_spec_8_5_positions_per_broker(buy: BuyEvent, sale: SellEvent) -> None:
     assert in_b.account_id == broker_b
     assert in_b.quantity == units("10")
     assert in_b.average_cost == eur("8")
+
+
+# --- Resultados realizados (paso 2.6) ---
+
+
+def test_replay_gives_one_realized_result_per_sale_in_order(buy: BuyEvent, sale: SellEvent) -> None:
+    first_sale = replace(sold(sale, quantity="12", on=date(2027, 2, 1)), unit_price=eur("25"))
+    second_sale = replace(sold(sale, quantity="8", on=date(2027, 3, 1)), unit_price=eur("18"))
+    events: list[InvestmentEvent] = [
+        second_sale,
+        bought(buy, quantity="10", price="10", on=date(2027, 1, 1)),
+        bought(buy, quantity="10", price="20", on=date(2027, 1, 15)),
+        first_sale,
+    ]
+
+    first, second = replay_history(events).realized_results
+
+    # Especificación 8.2: 300 € - 140 € = 160 €; después 8 x 18 € - 8 x 20 € = -16 €
+    assert first.sale_event_id == first_sale.id
+    assert first.gain == eur("160")
+    assert second.sale_event_id == second_sale.id
+    assert second.gain == eur("-16")
+
+
+def test_history_without_sales_has_no_realized_results(buy: BuyEvent) -> None:
+    events: list[InvestmentEvent] = [bought(buy, quantity="2", price="10", on=date(2027, 1, 1))]
+
+    assert replay_history(events).realized_results == ()
+
+
+def test_backdated_buy_changes_the_realized_result(buy: BuyEvent, sale: SellEvent) -> None:
+    later_buy = bought(buy, quantity="5", price="10", on=date(2027, 1, 20))
+    the_sale = replace(sold(sale, quantity="3", on=date(2027, 2, 1)), unit_price=eur("12"))
+    forgotten = bought(buy, quantity="5", price="8", on=date(2027, 1, 5))
+    forgotten = replace(forgotten, recorded_at=datetime(2027, 2, 10, 9, 0, tzinfo=UTC))
+
+    before = replay_history([later_buy, the_sale]).realized_results[0]
+    after = replay_history([later_buy, the_sale, forgotten]).realized_results[0]
+
+    # 36 € - 30 € = 6 € con el lote de 10 €; 36 € - 24 € = 12 € con el lote olvidado de 8 €
+    assert before.gain == eur("6")
+    assert after.gain == eur("12")

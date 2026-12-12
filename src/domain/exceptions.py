@@ -53,3 +53,7 @@ class InsufficientUnitsError(DomainError):
 
 class InvalidPositionError(DomainError):
     """Raised when a position violates a domain rule."""
+
+
+class InvalidRealizedResultError(DomainError):
+    """Raised when a realized result or the allocations of its sale are not coherent."""
