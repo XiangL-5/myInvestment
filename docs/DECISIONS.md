@@ -165,3 +165,43 @@ unidades (20 €), mientras que el coste medio deja 120 € (15 €).
 * Una compra con fecha anterior registrada más tarde cambia el coste medio de las ventas
   posteriores, coherente con que la reproducción es la fuente de verdad (ADR-005).
 * La especificación (v1.4) debe sustituir el CMP por el coste medio ponderado móvil.
+
+## ADR-007: Resultado realizado por venta
+
+### Estado
+Aceptado (12 de diciembre de 2026)
+
+### Contexto
+La especificación (apartados 8.6 y 12.4) define el resultado realizado de una venta como su
+cobro neto menos la suma de los costes de adquisición de sus asignaciones FIFO, en divisa
+compatible. Hasta el paso 2.6 esa resta solo existía en un ayudante de las pruebas. Quedaban
+abiertas tres cuestiones: la forma del resultado, qué asignaciones recibe el cálculo y si la
+reproducción del historial debe devolverlo.
+
+### Decisión
+1. **Value object.** `RealizedResult` guarda `sale_event_id`, `net_proceeds` (valor de
+   transmisión neto, `SellEvent.net_proceeds()`) y `allocated_cost` (suma de los costes de sus
+   asignaciones). La propiedad `gain` devuelve la diferencia: positiva si hay ganancia,
+   negativa si hay pérdida. Se conserva el desglose que pide el apartado 8.6.
+2. **Validación del value object.** `sale_event_id` es un UUID v4, ambos importes son `Money`
+   en la misma divisa y `allocated_cost` no es negativo. `net_proceeds` puede ser negativo
+   cuando la comisión de venta supera el importe bruto.
+3. **Solo las asignaciones de la venta.** `calculate_realized_result(sale, allocations)` recibe
+   únicamente las asignaciones de esa venta. Rechaza con `InvalidRealizedResultError` una lista
+   vacía, una asignación con otro `sale_event_id` y unas asignaciones cuyas unidades no sumen
+   exactamente las vendidas. No filtra: quien llama entrega la lista correcta.
+4. **Coste asignado.** `total_allocated_cost(allocations)` suma los costes partiendo de la
+   primera asignación, de modo que el total hereda su divisa. Pasa de las pruebas a producción.
+5. **Reproducción.** `replay_history` calcula un `RealizedResult` por venta, en el orden de
+   reproducción (ADR-005), y lo devuelve en `HistoryReplay.realized_results`.
+
+### Consecuencias
+* Las comisiones se descuentan una sola vez: la de compra ya forma parte del coste del lote
+  (ADR-004) y la de venta del cobro neto.
+* Una compra con fecha anterior registrada más tarde cambia el resultado realizado de las
+  ventas posteriores, porque cambia los lotes que consumen. Los resultados guardados son una
+  proyección del historial.
+* El resultado es operativo por cuenta de bróker. Las reglas fiscales (recompra de valores
+  homogéneos, integración de pérdidas) corresponden al motor fiscal (apartado 8.7).
+* Las consultas de cartera (paso 2.7) obtienen los resultados realizados de la reproducción,
+  sin volver a calcularlos.
